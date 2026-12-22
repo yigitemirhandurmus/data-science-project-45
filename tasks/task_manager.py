@@ -32,6 +32,9 @@ _STOPWORDS = {
     "after", "ahead", "amid", "across", "into", "now", "can",
 }
 
+_SPACY_MODEL = None
+_EMBED_MODEL = None
+
 
 # 0. Gömülü veri seti
 def load_data():
@@ -51,7 +54,51 @@ def load_data():
       tech: yazılım, çip, yapay zekâ...
     - X ve y aynı uzunlukta olmalı.
     """
-    pass
+    sport = [
+        "The striker scored a late goal to win the championship match.",
+        "Fans packed the stadium for the thrilling football derby final.",
+        "The tennis player won three straight sets in the grand slam tournament.",
+        "Our basketball team clinched the league title with a strong fourth quarter.",
+        "The coach praised the young midfielder after the intense playoff victory.",
+        "An Olympic swimmer broke the world record in the freestyle sprint race.",
+        "The goalkeeper saved a crucial penalty kick during extra time.",
+        "Two rival cycling squads battled fiercely across the mountain marathon stage.",
+        "The athlete earned a gold medal at the international track and field meet.",
+        "Injury forced the team captain to miss the opening match of the season.",
+        "The baseball pitcher threw a complete game shutout before a cheering crowd.",
+        "Rugby selectors announced the national squad for the upcoming cup fixture.",
+    ]
+    business = [
+        "The investment bank posted higher quarterly profit after strong lending growth.",
+        "Global stock markets rallied as inflation eased and bond yields fell.",
+        "Shareholders approved the billion dollar merger between two retail chains.",
+        "The central bank held interest rates steady to support economic stability.",
+        "Quarterly revenue exceeded analyst forecasts thanks to rising export sales.",
+        "Corporate investors shifted capital toward dividend paying energy stocks.",
+        "The manufacturing firm reported a sharp decline in operating debt this year.",
+        "Consumer spending lifted commercial retail margins during the holiday quarter.",
+        "Currency traders monitored trade tariffs closely following the treasury report.",
+        "A major airline announced plans to expand its fleet through leasing deals.",
+        "Board executives unveiled a restructuring plan aimed at cutting overhead costs.",
+        "Small businesses sought lower commercial loan rates from regional banks.",
+    ]
+    tech = [
+        "The semiconductor firm unveiled a faster AI chip designed for smartphones.",
+        "Researchers trained a large artificial intelligence model for language translation.",
+        "A critical cybersecurity vulnerability forced engineers to patch the cloud server.",
+        "The open source software update adds encrypted messaging and faster indexing.",
+        "Engineers built a neural network algorithm to detect data anomalies quickly.",
+        "The laptop manufacturer upgraded the processor, camera sensor, and battery life.",
+        "Developers migrated the distributed database to a containerized cloud platform.",
+        "New quantum computing hardware achieved lower error rates during lab tests.",
+        "Robotics labs demonstrated an autonomous drone guided by computer vision.",
+        "The browser app introduced hardware acceleration for smooth graphics rendering.",
+        "Tech engineers released an updated machine learning framework for Python code.",
+        "High bandwidth memory chips are driving rapid growth in data center servers.",
+    ]
+    X = sport + business + tech
+    y = ["sport"] * len(sport) + ["business"] * len(business) + ["tech"] * len(tech)
+    return X, y
 
 
 # 1. Ön işleme
@@ -75,7 +122,10 @@ def preprocess(text):
     - tokens = [t for t in text.split() if t not in _STOPWORDS]
     - return " ".join(tokens)
     """
-    pass
+    text = text.lower()
+    text = re.sub(r"[^a-z\s]", " ", text)
+    tokens = [t for t in text.split() if t not in _STOPWORDS]
+    return " ".join(tokens)
 
 
 # 2. Sınıflandırıcı pipeline — TF-IDF + LogisticRegression
@@ -93,7 +143,16 @@ def build_classifier():
     - from sklearn.feature_extraction.text import TfidfVectorizer
     - from sklearn.linear_model import LogisticRegression
     """
-    pass
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+
+    return Pipeline(
+        [
+            ("tfidf", TfidfVectorizer(preprocessor=preprocess)),
+            ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+        ]
+    )
 
 
 def train_classifier(pipe, X, y):
@@ -102,7 +161,8 @@ def train_classifier(pipe, X, y):
 
     İpucu: pipe.fit(X, y); return pipe
     """
-    pass
+    pipe.fit(X, y)
+    return pipe
 
 
 def classify(pipe, text):
@@ -111,7 +171,7 @@ def classify(pipe, text):
 
     İpucu: pipe.predict([text])[0]
     """
-    pass
+    return str(pipe.predict([text])[0])
 
 
 def evaluate(pipe, X, y):
@@ -122,7 +182,10 @@ def evaluate(pipe, X, y):
     - from sklearn.metrics import accuracy_score
     - y_pred = pipe.predict(X); return accuracy_score(y, y_pred)
     """
-    pass
+    from sklearn.metrics import accuracy_score
+
+    y_pred = pipe.predict(X)
+    return float(accuracy_score(y, y_pred))
 
 
 # 3. Named Entity Recognition — spaCy
@@ -143,7 +206,13 @@ def extract_entities(text):
     - doc = nlp(text)
     - return [(ent.text, ent.label_) for ent in doc.ents]
     """
-    pass
+    global _SPACY_MODEL
+    if _SPACY_MODEL is None:
+        import spacy
+
+        _SPACY_MODEL = spacy.load("en_core_web_sm")
+    doc = _SPACY_MODEL(text)
+    return [(ent.text, ent.label_) for ent in doc.ents]
 
 
 # 4. Semantik arama — sentence-transformers + cosine
@@ -170,7 +239,18 @@ def semantic_search(query, docs, top_k=3):
     - order = np.argsort(scores)[::-1][:top_k]
     - return [(docs[i], float(scores[i])) for i in order]
     """
-    pass
+    if not docs or top_k <= 0:
+        return []
+    global _EMBED_MODEL
+    if _EMBED_MODEL is None:
+        from sentence_transformers import SentenceTransformer
+
+        _EMBED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
+    doc_emb = _EMBED_MODEL.encode(docs, normalize_embeddings=True)
+    q_emb = _EMBED_MODEL.encode([query], normalize_embeddings=True)[0]
+    scores = doc_emb @ q_emb
+    order = np.argsort(scores)[::-1][:top_k]
+    return [(docs[i], float(scores[i])) for i in order]
 
 
 # 5. Modeli kaydet / yükle — joblib
@@ -182,7 +262,10 @@ def save_model(pipe, path):
     - import joblib
     - joblib.dump(pipe, path); return path
     """
-    pass
+    import joblib
+
+    joblib.dump(pipe, path)
+    return path
 
 
 def load_model(path):
@@ -193,7 +276,9 @@ def load_model(path):
     - import joblib
     - return joblib.load(path)
     """
-    pass
+    import joblib
+
+    return joblib.load(path)
 
 
 # 6. Uçtan uca pipeline
@@ -214,7 +299,26 @@ def run_pipeline():
             'search_results': list[tuple]
         }
     """
-    pass
+    X, y = load_data()
+    pipe = build_classifier()
+    pipe = train_classifier(pipe, X, y)
+    accuracy = evaluate(pipe, X, y)
+
+    sample_text = (
+        "Apple unveiled a new AI chip in California to boost laptop performance."
+    )
+    sample_prediction = classify(pipe, sample_text)
+    entities = extract_entities(sample_text)
+    search_results = semantic_search(
+        "artificial intelligence and computer chips", X, top_k=3
+    )
+
+    return {
+        "accuracy": accuracy,
+        "sample_prediction": sample_prediction,
+        "entities": entities,
+        "search_results": search_results,
+    }
 
 
 if __name__ == "__main__":
@@ -226,3 +330,4 @@ if __name__ == "__main__":
     print(f"  Arama sonuçları   :")
     for doc, score in result["search_results"]:
         print(f"    [{score:.3f}] {doc}")
+        
